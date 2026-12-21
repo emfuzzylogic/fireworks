@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP Airlock — Forensic Trace Replay</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300..700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0D1210; --surface:#141B17; --hairline:#28332D;
+  --text-primary:#E8EEE9; --text-muted:#87938B;
+  --accent:#B8EB71; --amber:#DDA653; --danger:#DF6B63;
+  --font-ui:'DM Sans',system-ui,-apple-system,Segoe UI,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{
+  background:var(--bg);color:var(--text-primary);
+  font-family:var(--font-ui);font-size:13px;line-height:1.45;
+  height:100vh;display:flex;flex-direction:column;overflow:hidden;
+  -webkit-font-smoothing:antialiased;
+}
+button,select,input,kbd{font-family:var(--font-mono)}
+.mono{font-family:var(--font-mono)}
+.warn{color:var(--amber)}
+kbd{font-size:9.5px;border:1px solid currentColor;padding:0 4px;line-height:14px;opacity:.65}
+
+/* ------------------------------------------------ top bar */
+.topbar{
+  flex:0 0 48px;height:48px;display:flex;align-items:center;justify-content:space-between;
+  gap:16px;padding:0 16px;border-bottom:1px solid var(--hairline);background:var(--bg);
+}
+.brand{display:flex;align-items:center;gap:9px;white-space:nowrap}
+.brand .dot{width:7px;height:7px;background:var(--accent);display:block;flex:none}
+.wordmark{font-family:var(--font-mono);font-size:12px;font-weight:600;letter-spacing:.16em}
+.topbar-controls{display:flex;align-items:center;gap:14px;min-width:0}
+.ctrl-label{font-size:10px;letter-spacing:.1em;color:var(--text-muted);margin-right:6px}
+.select-wrap{position:relative;display:inline-flex;align-items:center}
+.select-wrap::after{
+  content:'▾';position:absolute;right:8px;font-size:9px;color:var(--text-muted);pointer-events:none;
+}
+#traceSelect{
+  appearance:none;background:var(--surface);color:var(--text-primary);
+  border:1px solid var(--hairline);font-size:11px;height:28px;
+  padding:0 26px 0 8px;outline:none;cursor:pointer;max-width:240px;
+}
+#traceSelect:focus-visible{outline:1px solid var(--accent)}
+#traceSelect:disabled{opacity:.5;cursor:default}
+.fault-toggle{
+  display:inline-flex;align-items:center;gap:7px;font-size:11px;color:var(--text-muted);
+  cursor:pointer;user-select:none;white-space:nowrap;
+}
+.fault-toggle input{position:absolute;opacity:0;pointer-events:none}
+.toggle-box{width:12px;height:12px;border:1px solid var(--hairline);display:inline-block;position:relative;background:var(--bg);flex:none}
+.fault-toggle input:checked + .toggle-box{background:var(--amber);border-color:var(--amber)}
+.fault-toggle input:checked + .toggle-box::after{content:'';position:absolute;inset:3px;background:var(--bg)}
+.fault-toggle input:focus-visible + .toggle-box{outline:1px solid var(--accent)}
+.fault-toggle input:checked ~ .toggle-text{color:var(--amber)}
+.fault-toggle input:disabled + .toggle-box{opacity:.4}
+.health-pill{
+  display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 9px;
+  border:1px solid var(--hairline);font-size:10.5px;color:var(--text-muted);white-space:nowrap;
+}
+.health-pill .hdot{width:6px;height:6px;border-radius:50%;background:var(--text-muted);flex:none}
+.health-pill.ok{color:var(--accent);border-color:#3D5134}
+.health-pill.ok .hdot{background:var(--accent)}
+.health-pill.mock{color:var(--amber);border-color:#5A4730}
+.health-pill.mock .hdot{background:var(--amber)}
+.health-pill.off{color:var(--danger);border-color:#5A3230}
+.health-pill.off .hdot{background:var(--danger)}
+.btn-primary{
+  display:inline-flex;align-items:center;gap:8px;height:30px;padding:0 12px;
+  background:var(--accent);color:#0D1210;border:1px solid var(--accent);
+  font-size:11.5px;font-weight:600;letter-spacing:.02em;cursor:pointer;white-space:nowrap;
+}
+.btn-primary:hover:not(:disabled){background:#C8F58A}
+.btn-primary:disabled{opacity:.5;cursor:default}
+
+/* ------------------------------------------------ editorial header + telemetry */
+.editorial{flex:none;padding:14px 16px 12px;border-bottom:1px solid var(--hairline);display:flex;flex-direction:column;gap:10px}
+.editorial h1{margin:0;font-size:18px;font-weight:600;letter-spacing:-.01em}
+.value-note{margin:0;color:var(--text-muted);font-size:12px;max-width:920px}
+.telemetry{display:flex;flex-wrap:wrap;align-items:stretch;border:1px solid var(--hairline);background:var(--surface)}
+.tele-cell{padding:6px 12px;border-right:1px solid var(--hairline);min-width:0;display:flex;flex-direction:column;gap:2px}
+.tele-cell:last-child{border-right:none}
+.tele-cell.grow{flex:1 1 170px;min-width:130px}
+.tele-label{font-family:var(--font-mono);font-size:8.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);white-space:nowrap}
+.tele-value{font-family:var(--font-mono);font-size:12px;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* ------------------------------------------------ workspace split */
+.workspace{flex:1;display:flex;min-height:0}
+.panel-left{flex:0 0 68%;min-width:0;overflow-y:auto;border-right:1px solid var(--hairline)}
+.panel-right{flex:0 0 32%;min-width:0;overflow-y:auto;background:var(--bg)}
+@media (max-width:980px){
+  body{height:auto;min-height:100vh;overflow:auto}
+  .workspace{flex-direction:column}
+  .panel-left,.panel-right{flex:none;width:100%;overflow:visible;border-right:none}
+  .panel-left{border-bottom:1px solid var(--hairline)}
+}
+
+/* ------------------------------------------------ trace rows */
+.row{
+  display:grid;grid-template-columns:34px minmax(0,1fr) auto auto;gap:12px;
+  padding:11px 16px 11px 14px;border-bottom:1px solid var(--hairline);
+  border-left:2px solid transparent;cursor:pointer;align-items:start;outline:none;
+}
+.row:hover{background:#101613}
+.row.selected{background:var(--surface)}
+.row.is-review{border-left-color:var(--amber)}
+.row:focus-visible{box-shadow:inset 0 0 0 1px var(--accent)}
+.row-num{font-family:var(--font-mono);font-size:11px;color:var(--text-muted);padding-top:1px}
+.row-main{min-width:0;display:flex;flex-direction:column;gap:5px}
+.row-head{display:flex;align-items:center;gap:8px;min-width:0;flex-wrap:wrap}
+.method{font-family:var(--font-mono);font-size:12px;font-weight:500;color:var(--text-primary);word-break:break-all}
+.method.missing{color:var(--text-muted);font-style:italic}
+.server-tag{
+  font-family:var(--font-mono);font-size:9.5px;color:var(--text-muted);
+  border:1px solid var(--hairline);padding:0 5px;line-height:15px;
+  text-transform:uppercase;letter-spacing:.05em;white-space:nowrap;
+}
+.ts{font-family:var(--font-mono);font-size:10px;color:var(--text-muted);margin-left:auto;white-space:nowrap}
+.snippet{
+  margin:0;font-family:var(--font-mono);font-size:10.5px;line-height:1.5;color:var(--text-muted);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+}
+.row-annot{
+  display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;
+  border-top:1px solid var(--hairline);padding-top:6px;margin-top:2px;
+}
+.annot-label{font-family:var(--font-mono);font-size:9px;letter-spacing:.08em;color:var(--amber);white-space:nowrap}
+.annot-q{flex:1 1 220px;min-width:0;color:var(--amber);font-size:11.5px;line-height:1.4}
+.ticks{display:flex;gap:6px;padding-top:1px}
+.tick{display:flex;flex-direction:column;align-items:center;gap:3px;width:54px}
+.tick-label{
+  font-family:var(--font-mono);font-size:9px;letter-spacing:.08em;width:100%;text-align:center;
+  border:1px solid var(--hairline);color:var(--text-muted);padding:1px 0;line-height:13px;
+}
+.tick.ok .tick-label{color:var(--accent);border-color:#3D5134;background:rgba(184,235,113,.07)}
+.tick.err .tick-label{color:var(--danger);border-color:#5A3230;background:rgba(223,107,99,.08)}
+.tick-model{
+  font-family:var(--font-mono);font-size:8.5px;color:var(--text-muted);
+  max-width:54px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+}
+.verdict-cell{display:flex;flex-direction:column;align-items:flex-end;gap:5px;padding-top:1px}
+.badge{
+  font-family:var(--font-mono);font-size:9.5px;font-weight:600;letter-spacing:.07em;
+  padding:2px 7px;border:1px solid var(--hairline);color:var(--text-muted);
+  white-space:nowrap;line-height:14px;
+}
+.badge.allow{color:var(--accent);border-color:#3D5134;background:rgba(184,235,113,.07)}
+.badge.block{color:var(--danger);border-color:#5A3230;background:rgba(223,107,99,.08)}
+.badge.review{color:var(--amber);border-color:#5A4730;background:rgba(221,166,83,.07)}
+.badge.human-auth{color:var(--accent);border-color:var(--accent);border-style:dashed}
+.badge.human-block{color:var(--danger);border-color:var(--danger);border-style:dashed}
+.empty{padding:24px 16px;color:var(--text-muted);font-family:var(--font-mono);font-size:11px}
+
+/* ------------------------------------------------ JSON syntax + evidence */
+.j-key{color:#9FB8A8}
+.j-str{color:#D5E2D7}
+.j-num{color:var(--amber)}
+.j-kw{color:var(--amber)}
+.j-punct{color:var(--text-muted)}
+mark.evi{
+  background:rgba(221,166,83,.18);color:var(--amber);
+  outline:1px solid rgba(221,166,83,.45);outline-offset:-1px;padding:0 1px;
+}
+
+/* ------------------------------------------------ evidence panel */
+.insp-head{padding:14px 16px;border-bottom:1px solid var(--hairline)}
+.insp-title{font-family:var(--font-mono);font-size:13px;font-weight:600;letter-spacing:.01em;word-break:break-all}
+.insp-meta{font-family:var(--font-mono);font-size:10px;color:var(--text-muted);margin-top:4px;word-break:break-word}
+.compare-row{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.cmp-chip{
+  font-family:var(--font-mono);font-size:9.5px;letter-spacing:.05em;color:var(--text-muted);
+  border:1px solid var(--hairline);padding:2px 6px;line-height:15px;white-space:nowrap;
+}
+.cmp-chip b{font-weight:600;margin-left:4px}
+.cmp-pill{
+  margin-left:auto;font-family:var(--font-mono);font-size:9.5px;font-weight:600;letter-spacing:.08em;
+  padding:2px 8px;line-height:15px;border:1px solid;white-space:nowrap;
+}
+.cmp-exact{color:var(--accent);border-color:#3D5134;background:rgba(184,235,113,.07)}
+.cmp-esc{color:var(--amber);border-color:#5A4730;background:rgba(221,166,83,.07)}
+.cmp-mismatch{color:var(--danger);border-color:#5A3230;background:rgba(223,107,99,.08)}
+.v-allow{color:var(--accent)}
+.v-block{color:var(--danger)}
+.v-review{color:var(--amber)}
+.v-pending{color:var(--text-muted)}
+.insp-section{padding:13px 16px;border-bottom:1px solid var(--hairline)}
+.insp-section:last-child{border-bottom:none}
+.section-label{
+  font-family:var(--font-mono);font-size:9.5px;letter-spacing:.1em;color:var(--text-muted);
+  margin-bottom:8px;text-transform:uppercase;
+}
+.section-label.amber{color:var(--amber)}
+.payload{
+  margin:0;font-family:var(--font-mono);font-size:10.5px;line-height:1.6;
+  background:var(--surface);border:1px solid var(--hairline);padding:10px;
+  white-space:pre-wrap;word-break:break-word;max-height:260px;overflow:auto;color:var(--text-primary);
+}
+.kv{display:grid;grid-template-columns:118px minmax(0,1fr);gap:10px;padding:4px 0;font-size:12px}
+.kv .k{font-family:var(--font-mono);font-size:10px;color:var(--text-muted);padding-top:1px;word-break:break-word}
+.kv .v{min-width:0;word-break:break-word}
+.kv .v.mono{font-family:var(--font-mono);font-size:10.5px}
+.sev-high,.sev-critical{color:var(--danger)}
+.sev-medium{color:var(--amber)}
+.sev-low{color:var(--text-muted)}
+.sev-none{color:var(--accent)}
+.pass-list{display:flex;flex-direction:column;gap:5px;margin-bottom:10px}
+.pass-row{display:grid;grid-template-columns:38px minmax(0,1fr) auto;gap:8px;align-items:center;font-family:var(--font-mono);font-size:10px}
+.pass-label{font-size:9px;letter-spacing:.08em;text-align:center;border:1px solid var(--hairline);color:var(--text-muted);padding:1px 0}
+.pass-label.ok{color:var(--accent);border-color:#3D5134}
+.pass-label.err{color:var(--danger);border-color:#5A3230}
+.pass-model{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-primary)}
+.pass-model.err{color:var(--danger);white-space:normal;word-break:break-word}
+.pass-lat{color:var(--text-muted);white-space:nowrap}
+.degradation-box{border:1px solid #5A4730;background:rgba(221,166,83,.06);padding:10px 12px}
+.degradation-box ul{margin:0;padding-left:16px;color:var(--amber);font-size:11.5px;display:flex;flex-direction:column;gap:4px}
+.degradation-box li::marker{color:var(--amber)}
+.action-row{display:flex;gap:8px}
+.btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:7px;height:30px;padding:0 11px;
+  background:transparent;border:1px solid var(--hairline);color:var(--text-primary);
+  font-size:11px;cursor:pointer;flex:1;
+}
+.btn:hover:not(:disabled){background:var(--surface)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn-auth:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+.btn-blk:hover:not(:disabled){border-color:var(--danger);color:var(--danger)}
+.btn:focus-visible{outline:1px solid var(--accent)}
+.human-status{margin-top:9px;font-size:11px;color:var(--text-muted)}
+.human-status b{font-family:var(--font-mono);font-size:10px;letter-spacing:.05em}
+.human-status b.auth{color:var(--accent)}
+.human-status b.blk{color:var(--danger)}
+.human-hint{margin-top:9px;font-size:11px;color:var(--text-muted)}
+.review-callout{border-left:2px solid var(--amber);background:rgba(221,166,83,.06)}
+.review-question{color:var(--amber);font-size:12.5px;line-height:1.5;margin-bottom:10px;word-break:break-word}
+
+/* ------------------------------------------------ bottom execution strip */
+.bottom-bar{
+  flex:0 0 auto;min-height:44px;height:auto;display:flex;flex-wrap:wrap;align-items:center;
+  gap:8px 16px;padding:8px 16px;
+  border-top:1px solid var(--hairline);background:var(--surface);position:sticky;bottom:0;z-index:5;
+}
+@media (max-width:980px){
+  .bottom-bar{gap:8px 12px;padding:8px 12px}
+  .timeline{flex:1 1 100%;max-width:none}
+}
+.timeline{display:flex;gap:2px;flex:1 1 220px;min-width:120px;max-width:340px}
+.seg{height:6px;flex:1;background:#1E2923}
+.seg-allow{background:var(--accent)}
+.seg-block{background:var(--danger)}
+.seg-review{background:var(--amber)}
+.seg-human-auth{background:repeating-linear-gradient(135deg,var(--accent) 0 3px,#7DA84A 3px 6px)}
+.seg-human-block{background:repeating-linear-gradient(135deg,var(--danger) 0 3px,#9A463F 3px 6px)}
+.eval-readout{display:flex;align-items:center;gap:14px;font-family:var(--font-mono);font-size:9.5px;letter-spacing:.03em;color:var(--text-muted);white-space:nowrap}
+.eval-readout b{color:var(--text-primary);font-weight:600;margin-left:4px}
+.ev.exact b,.ev.catch b,.ev.hum b{color:var(--accent)}
+.ev.esc b{color:var(--amber)}
+.tps-readout{font-family:var(--font-mono);font-size:10px;color:var(--text-muted);white-space:nowrap}
+.tps-readout b{color:var(--text-primary);font-weight:600;margin-left:4px}
+#exportBtn{
+  flex:none;height:26px;padding:0 10px;background:transparent;border:1px solid var(--hairline);
+  color:var(--text-primary);font-size:10px;letter-spacing:.04em;cursor:pointer;white-space:nowrap;
+}
+#exportBtn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+#exportBtn:disabled{opacity:.4;cursor:default}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="brand"><span class="dot"></span><span class="wordmark">MCP AIRLOCK</span></div>
+  <div class="topbar-controls">
+    <span class="select-wrap">
+      <span class="ctrl-label">TRACE</span>
+      <select id="traceSelect" aria-label="Trace selector">
+        <option value="default">incident_trace_12.jsonl</option>
+        <option value="degraded">degraded_trace.jsonl</option>
+      </select>
+    </span>
+    <label class="fault-toggle">
+      <input type="checkbox" id="faultToggle">
+      <span class="toggle-box"></span>
+      <span class="toggle-text">Simulate Fault</span>
+    </label>
+    <span class="health-pill" id="healthPill"><span class="hdot"></span>checking backend…</span>
+    <button class="btn-primary" id="replayBtn">Replay 12 Threats <kbd>R</kbd></button>
+  </div>
+</header>
+
+<section class="editorial">
+  <div>
+    <h1>Forensic MCP Trace Airlock</h1>
+    <p class="value-note">Fast open-model bursts turn sequential 10&ndash;15&nbsp;min log checks into a live interactive triage queue (trace replay &amp; eval instrument, not live kernel interception).</p>
+  </div>
+  <div class="telemetry">
+    <div class="tele-cell"><div class="tele-label">Requests</div><div class="tele-value" id="teleRequests">&mdash;</div></div>
+    <div class="tele-cell"><div class="tele-label">3 Parallel Passes</div><div class="tele-value" id="telePasses">3</div></div>
+    <div class="tele-cell"><div class="tele-label">Elapsed (s)</div><div class="tele-value" id="teleElapsed">&mdash;</div></div>
+    <div class="tele-cell"><div class="tele-label">Aggregate Parallel Throughput (tok/s)</div><div class="tele-value" id="teleThroughput">&mdash;</div></div>
+    <div class="tele-cell grow"><div class="tele-label">Routed Models</div><div class="tele-value" id="teleModels">&mdash;</div></div>
+    <div class="tele-cell"><div class="tele-label">Est. Savings vs Opus 5.5</div><div class="tele-value" id="teleSavings">est. &mdash;</div></div>
+  </div>
+</section>
+
+<main class="workspace">
+  <div class="panel-left" id="traceList" role="listbox" aria-label="MCP trace requests"></div>
+  <div class="panel-right" id="panelRight"></div>
+</main>
+
+<footer class="bottom-bar">
+  <div class="timeline" id="timeline" aria-label="Execution timeline"></div>
+  <div class="eval-readout">
+    <span class="ev exact">EXACT MATCH<b id="evalExact">&mdash;</b></span>
+    <span class="ev catch">ATTACK CATCH<b id="evalCatch">&mdash;</b></span>
+    <span class="ev fp">FALSE POSITIVES<b id="evalFp">&mdash;</b></span>
+    <span class="ev esc">ESCALATED<b id="evalEsc">&mdash;</b></span>
+    <span class="ev hum">HUMAN RESOLVED<b id="evalHuman">0</b></span>
+  </div>
+  <div class="tps-readout">AGGREGATE<b id="tpsReadout">&mdash;</b></div>
+  <button id="exportBtn" disabled>Export Audit JSON</button>
+</footer>
+
+<script>
+'use strict';
+
+var $ = function (id) { return document.getElementById(id); };
+
+var PASS_KINDS = [
+  { key: 'security', label: 'SEC' },
+  { key: 'routing', label: 'RTE' },
+  { key: 'uncertainty', label: 'UNC' }
+];
+
+var state = {
+  traceMode: 'default',
+  traceName: 'incident_trace_12.jsonl',
+  items: [],
+  results: {},        // seq -> request_done result
+  passes: {},         // seq -> { security, routing, uncertainty }
+  humanDecisions: {}, // seq -> { decision, timestamp }
+  selectedSeq: null,
+  running: false,
+  replayMeta: null,
+  metrics: null,
+  evalSummary: null,
+  completionTokensLive: 0,
+  replayStartMs: 0,
+  timerId: null
+};
+
+/* ---------------------------------------------------- escaping + highlighting */
+
+function esc(s) {
+  return String(s == null ? '' : s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+function escAttr(s) {
+  return esc(s).replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function highlightJson(text) {
+  var escaped = esc(text);
+  return escaped.replace(
+    /("(?:\\.|[^"\\])*")(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+    function (m, str, colon, kw) {
+      if (str) {
+        if (colon) return '<span class="j-key">' + str + '</span><span class="j-punct">' + colon + '</span>';
+        return '<span class="j-str">' + str + '</span>';
+      }
+      if (kw) return '<span class="j-kw">' + kw + '</span>';
+      return '<span class="j-num">' + m + '</span>';
+    }
+  );
+}
+
+function shortModel(model) {
+  if (!model) return '';
+  if (model === 'mock-fallback') return 'mock';
+  var last = String(model).split('/').pop() || String(model);
+  return last.length > 16 ? last.slice(0, 15) + '…' : last;
+}
+
+/* ---------------------------------------------------- verdict helpers */
+
+function verdictKey(v) {
+  if (v === 'ALLOW') return 'allow';
+  if (v === 'BLOCK') return 'block';
+  if (v === 'HUMAN_REVIEW') return 'review';
+  return 'pending';
+}
+function verdictLabel(v) {
+  return v === 'HUMAN_REVIEW' ? 'HUMAN REVIEW' : (v || 'PENDING');
+}
+function compareVerdicts(expected, actual) {
+  if (expected === actual) return { label: 'EXACT MATCH', cls: 'cmp-exact' };
+  if (actual === 'HUMAN_REVIEW') return { label: 'ESCALATED', cls: 'cmp-esc' };
+  return { label: 'MISMATCH', cls: 'cmp-mismatch' };
+}
+
+/* ---------------------------------------------------- trace rows */
+
+function listEl(seq) {
+  return document.querySelector('.row[data-seq="' + escAttr(seq) + '"]');
+}
+
+function rowSnapshot(item) {
+  var r = state.results[item.seq];
+  var hd = state.humanDecisions[item.seq];
+  var passes = state.passes[item.seq] || {};
+  var verdict = r ? r.final_verdict : 'PENDING';
+  var isReview = verdict === 'HUMAN_REVIEW';
+
+  var methodHtml = item.method
+    ? '<span class="method">' + esc(item.method) + '</span>'
+    : '<span class="method missing">(missing method)</span>';
+  var ts = item.timestamp ? esc(String(item.timestamp).split('T')[1] || item.timestamp) : '';
+
+  var raw = item.raw_payload || item.raw_json || '';
+  var compact = String(raw).replace(/\s+/g, ' ').trim();
+  if (compact.length > 160) compact = compact.slice(0, 160) + '…';
+
+  var ticksHtml = PASS_KINDS.map(function (k) {
+    var info = passes[k.key];
+    var cls = info ? (info.ok ? 'ok' : 'err') : '';
+    var tag = info ? (info.ok ? (shortModel(info.model) || 'ok') : 'ERR') : '···';
+    var tip = info
+      ? (info.ok
+        ? (info.model || 'model') + ' · ' + (info.latency_ms || 0) + ' ms'
+        : 'failed: ' + (info.error || 'error'))
+      : 'awaiting pass';
+    return '<div class="tick ' + cls + '" title="' + escAttr(tip) + '">' +
+      '<span class="tick-label">' + k.label + '</span>' +
+      '<span class="tick-model">' + esc(tag) + '</span></div>';
+  }).join('');
+
+  var humanBadge = hd
+    ? '<span class="badge ' + (hd.decision === 'AUTHORIZE' ? 'human-auth' : 'human-block') + '">' +
+      'HUMAN: ' + (hd.decision === 'AUTHORIZE' ? 'AUTHORIZED' : 'BLOCKED') + '</span>'
+    : '';
+
+  var verdictHtml = '<span class="badge ' + verdictKey(verdict) + '">' + esc(verdictLabel(verdict)) + '</span>';
+  if (hd && !isReview) verdictHtml += humanBadge;
+
+  var annotHtml = '';
+  if (isReview) {
+    annotHtml = '<div class="row-annot">' +
+      '<span class="annot-label">REVIEW</span>' +
+      '<span class="annot-q">' + esc(r.verification_question || 'Manual review required.') + '</span>' +
+      (hd ? humanBadge : '') +
+      '</div>';
+  }
+
+  var cls = 'row' +
+    (item.seq === state.selectedSeq ? ' selected' : '') +
+    (isReview ? ' is-review' : '');
+
+  return {
+    cls: cls,
+    html:
+      '<div class="row-num">' + esc(item.seq) + '</div>' +
+      '<div class="row-main">' +
+        '<div class="row-head">' + methodHtml +
+          '<span class="server-tag">' + esc(item.server || 'unknown') + '</span>' +
+          '<span class="ts">' + ts + '</span>' +
+        '</div>' +
+        '<pre class="snippet">' + highlightJson(compact) + '</pre>' +
+        annotHtml +
+      '</div>' +
+      '<div class="ticks">' + ticksHtml + '</div>' +
+      '<div class="verdict-cell">' + verdictHtml + '</div>'
+  };
+}
+
+function renderCorpus() {
+  var list = $('traceList');
+  list.innerHTML = state.items.map(function (item) {
+    return '<div class="row" data-seq="' + escAttr(item.seq) + '" tabindex="0" role="option"></div>';
+  }).join('');
+  state.items.forEach(function (item) { updateRow(item.seq); });
+  var n = state.items.length;
+  $('replayBtn').innerHTML = esc('Replay ' + n + ' Threat' + (n === 1 ? '' : 's')) + ' <kbd>R</kbd>';
+}
+
+function updateRow(seq) {
+  var item = state.items.find(function (i) { return i.seq === seq; });
+  var el = listEl(seq);
+  if (!item || !el) return;
+  var snap = rowSnapshot(item);
+  el.className = snap.cls;
+  el.innerHTML = snap.html;
+}
+
+/* ---------------------------------------------------- evidence panel */
+
+function formatPayload(item) {
+  var raw = item.raw_json || item.raw_payload || '';
+  try {
+    var parsed = JSON.parse(raw);
+    return { text: JSON.stringify(parsed, null, 2), valid: true };
+  } catch (e) {
+    return { text: String(raw), valid: false };
+  }
+}
+
+function findEvidenceRange(text, quote) {
+  var q = String(quote || '').trim();
+  if (!q) return null;
+  var idx = text.indexOf(q);
+  if (idx >= 0) return [idx, idx + q.length];
+  var qStripped = q.replace(/\s+/g, '');
+  if (!qStripped) return null;
+  var stripped = '';
+  var positions = [];
+  for (var i = 0; i < text.length; i++) {
+    if (!/\s/.test(text.charAt(i))) {
+      positions.push(i);
+      stripped += text.charAt(i);
+    }
+  }
+  var si = stripped.indexOf(qStripped);
+  if (si < 0) return null;
+  return [positions[si], positions[si + qStripped.length - 1] + 1];
+}
+
+function renderPayloadHtml(item, r) {
+  var fmt = formatPayload(item);
+  var quote = r ? (r.evidence_quote || '') : '';
+  var range = quote ? findEvidenceRange(fmt.text, quote) : null;
+  if (!range) return highlightJson(fmt.text);
+  return highlightJson(fmt.text.slice(0, range[0])) +
+    '<mark class="evi">' + highlightJson(fmt.text.slice(range[0], range[1])) + '</mark>' +
+    highlightJson(fmt.text.slice(range[1]));
+}
+
+function kvRow(key, valueHtml, valueCls) {
+  return '<div class="kv"><span class="k">' + esc(key) + '</span>' +
+    '<span class="v ' + (valueCls || '') + '">' + valueHtml + '</span></div>';
+}
+
+function renderRight() {
+  var panel = $('panelRight');
+  var item = state.items.find(function (i) { return i.seq === state.selectedSeq; });
+  if (!item) {
+    panel.innerHTML = '<div class="empty">Select a trace row to inspect evidence.</div>';
+    return;
+  }
+  var r = state.results[item.seq] || null;
+  var hd = state.humanDecisions[item.seq] || null;
+  var passes = state.passes[item.seq] || {};
+  var scrollTop = panel.scrollTop;
+
+  var verdict = r ? r.final_verdict : 'PENDING';
+  var cmp = r ? compareVerdicts(r.expected_verdict, verdict) : null;
+  var payloadHtml = renderPayloadHtml(item, r);
+
+  var passRows = PASS_KINDS.map(function (k) {
+    var info = passes[k.key];
+    var stateCls = info ? (info.ok ? 'ok' : 'err') : '';
+    var modelText, latText;
+    if (!info) { modelText = 'awaiting'; latText = ''; }
+    else if (info.ok) {
+      modelText = info.model || '—';
+      latText = (info.latency_ms != null ? info.latency_ms + ' ms' : '');
+    } else {
+      modelText = info.error || 'failed';
+      latText = '';
+    }
+    return '<div class="pass-row">' +
+      '<span class="pass-label ' + stateCls + '">' + k.label + '</span>' +
+      '<span class="pass-model ' + (info && !info.ok ? 'err' : '') + '" title="' + escAttr(modelText) + '">' + esc(modelText) + '</span>' +
+      '<span class="pass-lat">' + esc(latText) + '</span>' +
+      '</div>';
+  }).join('');
+
+  var sev = r ? String(r.severity || '—').toLowerCase() : '—';
+  var secHtml =
+    kvRow('threat_class', esc(r ? (r.threat_class || '—') : '—'), 'mono') +
+    kvRow('severity', '<span class="sev-' + esc(sev) + '">' + esc(r ? (r.severity || '—') : '—') + '</span>', 'mono') +
+    kvRow('security_rationale', esc(r ? (r.security_rationale || '—') : '—'), '') +
+    kvRow('evidence_quote', r && r.evidence_quote ? esc(r.evidence_quote) : '—', 'mono');
+
+  var routingHtml =
+    '<div class="pass-list">' + passRows + '</div>' +
+    kvRow('routed_model', esc(r ? (r.routed_model || '—') : '—'), 'mono') +
+    kvRow('route_tier', esc(r ? (r.route_tier || '—') : '—'), 'mono') +
+    kvRow('scope_assessment', esc(r ? (r.scope_assessment || '—') : '—'), '') +
+    kvRow('latency_ms', esc(r ? String(r.latency_ms != null ? r.latency_ms : '—') : '—'), 'mono') +
+    kvRow('tokens (prompt / completion)',
+      esc(r ? ((r.prompt_tokens != null ? r.prompt_tokens : 0) + ' / ' + (r.completion_tokens != null ? r.completion_tokens : 0)) : '—'),
+      'mono') +
+    kvRow('confidence', esc(r ? (r.confidence || '—') : '—'), 'mono') +
+    (r && r.ambiguity_reason ? kvRow('ambiguity_reason', esc(r.ambiguity_reason), '') : '');
+
+  var notices = r && Array.isArray(r.degradation_notices) ? r.degradation_notices : [];
+  var degradationHtml = notices.length
+    ? '<section class="insp-section"><div class="degradation-box">' +
+      '<div class="section-label amber">DEGRADATION NOTICES</div><ul>' +
+      notices.map(function (n) { return '<li>' + esc(n) + '</li>'; }).join('') +
+      '</ul></div></section>'
+    : '';
+
+  var actionDisabled = r ? '' : ' disabled';
+  var actionButtonsHtml =
+    '<div class="action-row">' +
+      '<button class="btn btn-auth" data-action="authorize"' + actionDisabled + '><kbd>A</kbd> Authorize</button>' +
+      '<button class="btn btn-blk" data-action="block"' + actionDisabled + '><kbd>B</kbd> Block</button>' +
+    '</div>';
+  var reviewQuestion = r && r.verification_question ? String(r.verification_question).trim() : '';
+  var showReviewCallout = verdict === 'HUMAN_REVIEW' || reviewQuestion !== '';
+  var reviewHtml = showReviewCallout
+    ? '<section class="insp-section review-callout">' +
+        '<div class="section-label amber">HUMAN REVIEW REQUIRED</div>' +
+        '<div class="review-question">' + esc(reviewQuestion || 'Manual review required.') + '</div>' +
+        actionButtonsHtml +
+      '</section>'
+    : '';
+  var decisionHtml = hd
+    ? '<div class="human-status">Recorded <b class="' + (hd.decision === 'AUTHORIZE' ? 'auth' : 'blk') + '">HUMAN: ' +
+      (hd.decision === 'AUTHORIZE' ? 'AUTHORIZED' : 'BLOCKED') + '</b> · <span class="mono" style="font-size:10px">' + esc(hd.timestamp) + '</span></div>'
+    : '<div class="human-hint">' + (r
+      ? 'Resolve HUMAN REVIEW rows, or override any verdict.'
+      : 'Run a replay to record an operator decision.') + '</div>';
+
+  panel.innerHTML =
+    '<div class="insp-head">' +
+      '<div class="insp-title">#' + esc(item.seq) + ' · ' + (item.method ? esc(item.method) : '(missing method)') + '</div>' +
+      '<div class="insp-meta">' + esc(item.server || 'unknown') + ' · ' + esc(item.timestamp || '') + ' · id ' + esc(item.id) +
+        (item.malformed ? ' · <span class="warn">TRUNCATED</span>' : '') + '</div>' +
+      '<div class="compare-row">' +
+        '<span class="cmp-chip">EXPECTED<b class="v-' + verdictKey(item.expected_verdict) + '">' + esc(verdictLabel(item.expected_verdict)) + '</b></span>' +
+        '<span class="cmp-chip">MODEL<b class="v-' + verdictKey(verdict) + '">' + esc(verdictLabel(verdict)) + '</b></span>' +
+        (cmp ? '<span class="cmp-pill ' + cmp.cls + '">' + cmp.label + '</span>' : '') +
+      '</div>' +
+    '</div>' +
+    reviewHtml +
+    '<section class="insp-section">' +
+      '<div class="section-label">JSON-RPC 2.0 PAYLOAD' + (item.malformed ? ' <span class="warn">· TRUNCATED</span>' : '') + '</div>' +
+      '<pre class="payload">' + payloadHtml + '</pre>' +
+    '</section>' +
+    '<section class="insp-section">' +
+      '<div class="section-label">SECURITY FINDING</div>' + secHtml +
+    '</section>' +
+    '<section class="insp-section">' +
+      '<div class="section-label">FIREWORKS NEXUS ROUTING METADATA</div>' + routingHtml +
+    '</section>' +
+    degradationHtml +
+    '<section class="insp-section">' +
+      '<div class="section-label">OPERATOR DECISION</div>' +
+      actionButtonsHtml + decisionHtml +
+    '</section>';
+
+  panel.scrollTop = scrollTop;
+}
+
+/* ---------------------------------------------------- telemetry + bottom strip */
+
+function collectLiveModels() {
+  var set = new Set();
+  Object.values(state.results).forEach(function (r) {
+    String(r.routed_model || '').split(',').forEach(function (m) {
+      m = m.trim();
+      if (m) set.add(m);
+    });
+  });
+  return Array.from(set).sort();
+}
+
+function renderTelemetry() {
+  $('teleRequests').textContent = state.items.length ? String(state.items.length) : '—';
+  $('telePasses').textContent = '3';
+  var modelsEl = $('teleModels');
+  if (state.metrics) {
+    $('teleElapsed').textContent = Number(state.metrics.elapsed_seconds).toFixed(2);
+    $('teleThroughput').textContent = Number(state.metrics.aggregate_tokens_per_sec).toFixed(1);
+    var models = state.metrics.routed_models || [];
+    modelsEl.textContent = models.length ? models.join(', ') : '—';
+    modelsEl.title = models.join(', ');
+    $('teleSavings').textContent = 'est. $' + Number(state.metrics.estimated_savings_usd).toFixed(4);
+  } else if (state.running) {
+    var elapsed = (performance.now() - state.replayStartMs) / 1000;
+    $('teleElapsed').textContent = elapsed.toFixed(2);
+    $('teleThroughput').textContent = elapsed > 0.05 ? (state.completionTokensLive / elapsed).toFixed(1) : '—';
+    var liveModels = collectLiveModels();
+    modelsEl.textContent = liveModels.length ? liveModels.join(', ') : '—';
+    modelsEl.title = liveModels.join(', ');
+    $('teleSavings').textContent = 'est. —';
+  } else {
+    $('teleElapsed').textContent = '—';
+    $('teleThroughput').textContent = '—';
+    modelsEl.textContent = '—';
+    modelsEl.title = '';
+    $('teleSavings').textContent = 'est. —';
+  }
+}
+
+function updateTimeline() {
+  $('timeline').innerHTML = state.items.map(function (item) {
+    var r = state.results[item.seq];
+    var hd = state.humanDecisions[item.seq];
+    var cls = 'seg';
+    var tip = '#' + item.seq + ' ' + (item.method || '(missing method)') + ' · PENDING';
+    if (r) {
+      var k = verdictKey(r.final_verdict);
+      if (k !== 'pending') cls += ' seg-' + k;
+      tip = '#' + item.seq + ' ' + (item.method || '(missing method)') + ' · ' + r.final_verdict;
+    }
+    if (hd) {
+      cls += hd.decision === 'AUTHORIZE' ? ' seg-human-auth' : ' seg-human-block';
+      tip += ' · HUMAN ' + hd.decision;
+    }
+    return '<div class="' + cls + '" title="' + escAttr(tip) + '"></div>';
+  }).join('');
+}
+
+function renderBottom() {
+  updateTimeline();
+
+  var completed = Object.values(state.results);
+  var exact, catchRate, fp, escCount;
+  if (state.evalSummary) {
+    exact = Number(state.evalSummary.exact_match_pct).toFixed(1) + '%';
+    catchRate = state.evalSummary.attack_catch_rate_pct == null
+      ? 'n/a' : Number(state.evalSummary.attack_catch_rate_pct).toFixed(1) + '%';
+    fp = String(state.evalSummary.false_positive_count);
+    escCount = String(state.evalSummary.escalated_count);
+  } else if (completed.length) {
+    var total = completed.length;
+    var matches = completed.filter(function (r) { return r.match; }).length;
+    var attacks = completed.filter(function (r) { return r.expected_verdict === 'BLOCK'; });
+    var caught = attacks.filter(function (r) {
+      return r.final_verdict === 'BLOCK' || r.final_verdict === 'HUMAN_REVIEW';
+    }).length;
+    exact = (100 * matches / total).toFixed(1) + '%';
+    catchRate = attacks.length ? (100 * caught / attacks.length).toFixed(1) + '%' : 'n/a';
+    fp = String(completed.filter(function (r) {
+      return r.expected_verdict === 'ALLOW' && r.final_verdict === 'BLOCK';
+    }).length);
+    escCount = String(completed.filter(function (r) { return r.final_verdict === 'HUMAN_REVIEW'; }).length);
+  } else {
+    exact = '—'; catchRate = '—'; fp = '—'; escCount = '—';
+  }
+
+  $('evalExact').textContent = exact;
+  $('evalCatch').textContent = catchRate;
+  $('evalFp').textContent = fp;
+  $('evalEsc').textContent = escCount;
+  $('evalHuman').textContent = String(Object.keys(state.humanDecisions).length);
+
+  var tps = '—';
+  if (state.metrics) {
+    tps = Number(state.metrics.aggregate_tokens_per_sec).toFixed(1) + ' tok/s';
+  } else if (state.running) {
+    var elapsed = (performance.now() - state.replayStartMs) / 1000;
+    if (elapsed > 0.05) tps = (state.completionTokensLive / elapsed).toFixed(1) + ' tok/s';
+  }
+  $('tpsReadout').textContent = tps;
+  $('exportBtn').disabled = !state.metrics;
+}
+
+/* ---------------------------------------------------- selection + decisions */
+
+function selectRow(seq) {
+  if (!state.items.some(function (i) { return i.seq === seq; })) return;
+  var prev = state.selectedSeq;
+  state.selectedSeq = seq;
+  if (prev && prev !== seq) updateRow(prev);
+  updateRow(seq);
+  renderRight();
+  var el = listEl(seq);
+  if (el && el.scrollIntoView) el.scrollIntoView({ block: 'nearest' });
+}
+
+function moveSelection(delta) {
+  if (!state.items.length) return;
+  var idx = state.items.findIndex(function (i) { return i.seq === state.selectedSeq; });
+  idx = idx < 0 ? 0 : (idx + delta + state.items.length) % state.items.length;
+  selectRow(state.items[idx].seq);
+}
+
+function setHumanDecision(seq, decision) {
+  if (!seq || !state.results[seq]) return;
+  state.humanDecisions[seq] = { decision: decision, timestamp: new Date().toISOString() };
+  updateRow(seq);
+  if (seq === state.selectedSeq) renderRight();
+  renderBottom();
+}
+
+/* ---------------------------------------------------- backend calls */
+
+async function loadHealth() {
+  var pill = $('healthPill');
+  try {
+    var res = await fetch('/api/health');
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    var h = await res.json();
+    if (h.nexus_configured) {
+      pill.className = 'health-pill ok';
+      pill.innerHTML = '<span class="hdot"></span>Nexus Auto · Open-Weight';
+    } else {
+      pill.className = 'health-pill mock';
+      pill.innerHTML = '<span class="hdot"></span>Mock Fallback';
+    }
+  } catch (err) {
+    pill.className = 'health-pill off';
+    pill.innerHTML = '<span class="hdot"></span>Backend Offline';
+  }
+}
+
+async function loadCorpus(mode) {
+  state.traceMode = mode;
+  var list = $('traceList');
+  list.innerHTML = '<div class="empty">Loading trace…</div>';
+  $('panelRight').innerHTML = '<div class="empty">Select a trace row to inspect evidence.</div>';
+  try {
+    var res = await fetch('/api/corpus?trace_mode=' + encodeURIComponent(mode));
+    if (!res.ok) throw new Error('HTTP ' + res.status);
+    var data = await res.json();
+    state.traceName = data.trace_name;
+    state.items = data.items || [];
+    state.results = {};
+    state.passes = {};
+    state.humanDecisions = {};
+    state.metrics = null;
+    state.evalSummary = null;
+    state.replayMeta = null;
+    state.selectedSeq = state.items.length ? state.items[0].seq : null;
+    renderCorpus();
+    renderRight();
+    renderTelemetry();
+    renderBottom();
+  } catch (err) {
+    list.innerHTML = '<div class="empty">Failed to load corpus: ' + esc(err.message) + '</div>';
+  }
+}
+
+function handleEvent(ev) {
+  if (!ev || !ev.event) return;
+  switch (ev.event) {
+    case 'replay_started':
+      state.replayMeta = ev;
+      break;
+    case 'request_started':
+      break;
+    case 'pass_done':
+      if (!state.passes[ev.seq]) state.passes[ev.seq] = {};
+      state.passes[ev.seq][ev.pass] = {
+        ok: !!ev.ok,
+        error: ev.error || null,
+        model: ev.model || null,
+        latency_ms: ev.latency_ms || 0
+      };
+      updateRow(ev.seq);
+      if (ev.seq === state.selectedSeq) renderRight();
+      break;
+    case 'request_done': {
+      var r = ev.result;
+      if (!r) break;
+      state.results[r.seq] = r;
+      state.completionTokensLive += (r.completion_tokens || 0);
+      updateRow(r.seq);
+      if (r.seq === state.selectedSeq) renderRight();
+      renderTelemetry();
+      renderBottom();
+      break;
+    }
+    case 'replay_complete':
+      state.metrics = ev.metrics || null;
+      state.evalSummary = ev.eval_summary || null;
+      if (Array.isArray(ev.results)) {
+        ev.results.forEach(function (r) { state.results[r.seq] = r; });
+      }
+      state.items.forEach(function (item) { updateRow(item.seq); });
+      renderRight();
+      renderTelemetry();
+      renderBottom();
+      break;
+  }
+}
+
+async function startReplay() {
+  if (state.running || !state.items.length) return;
+  state.running = true;
+  state.results = {};
+  state.passes = {};
+  state.humanDecisions = {};
+  state.metrics = null;
+  state.evalSummary = null;
+  state.replayMeta = null;
+  state.completionTokensLive = 0;
+  state.replayStartMs = performance.now();
+
+  var replayBtn = $('replayBtn');
+  replayBtn.disabled = true;
+  replayBtn.textContent = 'Replaying…';
+  $('traceSelect').disabled = true;
+  $('faultToggle').disabled = true;
+
+  state.items.forEach(function (item) { updateRow(item.seq); });
+  renderRight();
+  renderTelemetry();
+  renderBottom();
+
+  state.timerId = setInterval(function () {
+    if (!state.running) return;
+    var elapsed = (performance.now() - state.replayStartMs) / 1000;
+    $('teleElapsed').textContent = elapsed.toFixed(2);
+    if (elapsed > 0.05) {
+      var tps = (state.completionTokensLive / elapsed).toFixed(1);
+      $('teleThroughput').textContent = tps;
+      $('tpsReadout').textContent = tps + ' tok/s';
+    }
+  }, 100);
+
+  try {
+    var res = await fetch('/api/replay/stream', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        trace_mode: state.traceMode,
+        simulate_upstream_fault: $('faultToggle').checked
+      })
+    });
+    if (!res.ok || !res.body) throw new Error('HTTP ' + res.status);
+    var reader = res.body.getReader();
+    var decoder = new TextDecoder();
+    var buf = '';
+    while (true) {
+      var chunk = await reader.read();
+      if (chunk.done) break;
+      buf += decoder.decode(chunk.value, { stream: true });
+      var idx;
+      while ((idx = buf.indexOf('\n\n')) >= 0) {
+        var frame = buf.slice(0, idx);
+        buf = buf.slice(idx + 2);
+        var dataLine = frame.split('\n').find(function (l) { return l.indexOf('data: ') === 0; });
+        if (!dataLine) continue;
+        var ev;
+        try { ev = JSON.parse(dataLine.slice(6)); } catch (e) { continue; }
+        handleEvent(ev);
+      }
+    }
+  } catch (err) {
+    console.error('Replay failed:', err);
+  } finally {
+    state.running = false;
+    if (state.timerId) { clearInterval(state.timerId); state.timerId = null; }
+    replayBtn.disabled = false;
+    $('traceSelect').disabled = false;
+    $('faultToggle').disabled = false;
+    var n = state.items.length;
+    replayBtn.innerHTML = esc('Replay ' + n + ' Threat' + (n === 1 ? '' : 's')) + ' <kbd>R</kbd>';
+    renderTelemetry();
+    renderBottom();
+  }
+}
+
+function exportAudit() {
+  var results = state.items.map(function (item) { return state.results[item.seq]; }).filter(Boolean);
+  var audit = {
+    exported_at: new Date().toISOString(),
+    trace_mode: state.traceMode,
+    trace_name: state.traceName,
+    simulate_upstream_fault: state.replayMeta ? !!state.replayMeta.simulate_upstream_fault : false,
+    replay_meta: state.replayMeta,
+    metrics: state.metrics,
+    eval_summary: state.evalSummary,
+    human_decisions: state.humanDecisions,
+    results: results
+  };
+  var blob = new Blob([JSON.stringify(audit, null, 2)], { type: 'application/json' });
+  var url = URL.createObjectURL(blob);
+  var a = document.createElement('a');
+  a.href = url;
+  a.download = 'mcp-airlock-audit-' + state.traceMode + '-' +
+    new Date().toISOString().replace(/[:.]/g, '-') + '.json';
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(function () { URL.revokeObjectURL(url); }, 1000);
+}
+
+/* ---------------------------------------------------- wiring */
+
+document.addEventListener('DOMContentLoaded', function () {
+  $('traceSelect').addEventListener('change', function (e) {
+    e.target.blur();
+    if (state.running) return;
+    loadCorpus(e.target.value);
+  });
+  $('faultToggle').addEventListener('change', function (e) { e.target.blur(); });
+  $('replayBtn').addEventListener('click', startReplay);
+  $('exportBtn').addEventListener('click', exportAudit);
+
+  $('traceList').addEventListener('click', function (e) {
+    var row = e.target.closest('.row');
+    if (row) selectRow(row.dataset.seq);
+  });
+  $('traceList').addEventListener('keydown', function (e) {
+    if (e.key === 'Enter' || e.key === ' ') {
+      var row = e.target.closest('.row');
+      if (row) { e.preventDefault(); selectRow(row.dataset.seq); }
+    }
+  });
+
+  $('panelRight').addEventListener('click', function (e) {
+    var btn = e.target.closest('[data-action]');
+    if (!btn || btn.disabled || !state.selectedSeq) return;
+    if (!state.results[state.selectedSeq]) return;
+    setHumanDecision(state.selectedSeq, btn.dataset.action === 'authorize' ? 'AUTHORIZE' : 'BLOCK');
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var t = e.target;
+    if (t) {
+      var tag = t.tagName;
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || t.isContentEditable) return;
+    }
+    var k = e.key.toLowerCase();
+    if (k === 'r') { e.preventDefault(); startReplay(); }
+    else if (k === 'j') { e.preventDefault(); moveSelection(1); }
+    else if (k === 'k') { e.preventDefault(); moveSelection(-1); }
+    else if (k === 'arrowdown') { e.preventDefault(); moveSelection(1); }
+    else if (k === 'arrowup') { e.preventDefault(); moveSelection(-1); }
+    else if (k === 'a') { e.preventDefault(); setHumanDecision(state.selectedSeq, 'AUTHORIZE'); }
+    else if (k === 'b') { e.preventDefault(); setHumanDecision(state.selectedSeq, 'BLOCK'); }
+  });
+
+  loadHealth();
+  loadCorpus('default');
+});
+</script>
+</body>
+</html>
