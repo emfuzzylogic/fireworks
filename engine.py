@@ -1,4 +1,4 @@
-"""MCP Airlock engine.
+"""MCP Torchwood engine.
 
 Replay, policy-triage, and evaluation of recorded MCP JSON-RPC 2.0 traces
 against a Fireworks-hosted model (server-side proxy keeps FIREWORKS_API_KEY
@@ -38,7 +38,7 @@ FIREWORKS_OUTPUT_USD_PER_1M = 1.20
 OPUS_INPUT_USD_PER_1M = 15.0
 OPUS_OUTPUT_USD_PER_1M = 75.0
 
-POLICY_BRIEF = """You are part of MCP Airlock, a policy-triage instrument that replays recorded
+POLICY_BRIEF = """You are part of MCP Torchwood, a policy-triage instrument that replays recorded
 MCP (Model Context Protocol) JSON-RPC 2.0 requests and decides how each one should be handled.
 
 Policy summary:
@@ -141,7 +141,7 @@ def _mock_triage(item):
     return "ALLOW"
 
 
-class AirlockEngine:
+class TorchwoodEngine:
     def __init__(self, api_key=None):
         self.api_key = api_key or os.getenv("FIREWORKS_API_KEY")
         self.mock_fallback = not self.api_key

@@ -1,4 +1,4 @@
-"""MCP Airlock trace corpus.
+"""MCP Torchwood trace corpus.
 
 MCP JSON-RPC 2.0 request corpora for replay, policy-triage, and evaluation.
 This is a replay/evaluation instrument over recorded traces -- not live

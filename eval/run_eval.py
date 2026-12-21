@@ -1,7 +1,7 @@
-"""MCP Airlock reproducible evaluation harness.
+"""MCP Torchwood reproducible evaluation harness.
 
 Runs the default (12-case) and degraded (6-case) MCP JSON-RPC trace corpora
-through AirlockEngine.stream_replay and prints Markdown tables plus summary
+through TorchwoodEngine.stream_replay and prints Markdown tables plus summary
 metrics. Usage (from repo root):
 
     python eval/run_eval.py
@@ -14,7 +14,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from corpus import DEFAULT_TRACE_NAME, DEGRADED_TRACE_NAME
-from engine import AirlockEngine
+from engine import TorchwoodEngine
 
 if hasattr(sys.stdout, "reconfigure"):
     sys.stdout.reconfigure(encoding="utf-8")
@@ -75,13 +75,13 @@ def print_trace_report(title, complete):
 
 
 async def main():
-    engine = AirlockEngine()
+    engine = TorchwoodEngine()
     if engine.mock_fallback:
-        print("# MCP Airlock Evaluation\n")
+        print("# MCP Torchwood Evaluation\n")
         print("> **[MOCK FALLBACK]** `FIREWORKS_API_KEY` is not set. Verdicts come from the "
               "local heuristic mock; tokens and cost figures are synthetic and not meaningful.\n")
     else:
-        print("# MCP Airlock Evaluation\n")
+        print("# MCP Torchwood Evaluation\n")
         print("> **LIVE** Fireworks Nexus (`model=auto`), 3 parallel passes per request.\n")
 
     for mode, title in (

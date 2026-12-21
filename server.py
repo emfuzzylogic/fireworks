@@ -1,4 +1,4 @@
-"""MCP Airlock API server.
+"""MCP Torchwood API server.
 
 Serves the replay UI and SSE streaming endpoints. The Fireworks API key is
 loaded server-side only and never exposed to clients.
@@ -13,7 +13,7 @@ from fastapi.responses import FileResponse, StreamingResponse
 from pydantic import BaseModel
 
 from corpus import TRACES, get_trace
-from engine import AirlockEngine
+from engine import TorchwoodEngine
 
 BASE_DIR = Path(__file__).resolve().parent
 STATIC_DIR = BASE_DIR / "static"
@@ -23,7 +23,7 @@ _PLACEHOLDER_HTML = """<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>MCP Airlock</title>
+<title>MCP Torchwood</title>
 <style>
 body{font-family:system-ui,sans-serif;max-width:880px;margin:2rem auto;padding:0 1rem;background:#0f1115;color:#e6e6e6}
 h1{font-size:1.4rem} .muted{color:#8a8f98} pre{background:#161a22;padding:1rem;border-radius:8px;overflow:auto;max-height:60vh;font-size:.8rem}
@@ -31,7 +31,7 @@ button{padding:.5rem 1rem;border-radius:6px;border:0;background:#4f8cff;color:#f
 </style>
 </head>
 <body>
-<h1>MCP Airlock</h1>
+<h1>MCP Torchwood</h1>
 <p class="muted">MCP JSON-RPC trace replay, policy triage &amp; evaluation instrument (not live kernel interception).</p>
 <div id="controls">
 <button onclick="runReplay('default',false)">Replay default trace</button>
@@ -73,8 +73,8 @@ if not INDEX_FILE.exists():
     STATIC_DIR.mkdir(parents=True, exist_ok=True)
     INDEX_FILE.write_text(_PLACEHOLDER_HTML, encoding="utf-8")
 
-app = FastAPI(title="MCP Airlock")
-engine = AirlockEngine()
+app = FastAPI(title="MCP Torchwood")
+engine = TorchwoodEngine()
 
 
 class ReplayRequest(BaseModel):

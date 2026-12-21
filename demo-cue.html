@@ -1,0 +1,764 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MCP Torchwood — Live Demo Teleprompter</title>
+<style>
+:root{
+  --bg:#0D1210;
+  --surface:#141B17;
+  --surface-active:#19241E;
+  --hairline:#28332D;
+  --text-primary:#E8EEE9;
+  --text-muted:#87938B;
+  --accent:#B8EB71;
+  --amber:#DDA653;
+  --danger:#DF6B63;
+  --font-ui:'DM Sans',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;
+  --font-mono:'IBM Plex Mono',ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;
+  --script-size:20px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0;background:var(--bg);color:var(--text-primary);font-family:var(--font-ui);-webkit-font-smoothing:antialiased}
+button,kbd{font-family:var(--font-mono)}
+kbd{font-size:10px;border:1px solid currentColor;padding:0 4px;line-height:14px;opacity:.7;border-radius:2px}
+
+/* ------------------------------------------------ sticky HUD */
+.hud{
+  position:sticky;top:0;z-index:20;
+  background:rgba(13,18,16,.96);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--hairline);
+  padding:10px 16px 12px;
+  display:flex;flex-direction:column;gap:10px;
+}
+.hud-top{
+  display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 14px;
+}
+.brand-row{display:flex;align-items:center;gap:10px;min-width:0}
+.dot{width:8px;height:8px;background:var(--accent);flex:none}
+.title{font-family:var(--font-mono);font-size:12px;font-weight:600;letter-spacing:.14em;white-space:nowrap}
+.status-pill{
+  font-family:var(--font-mono);font-size:10.5px;font-weight:600;letter-spacing:.07em;
+  padding:3px 9px;border:1px solid var(--hairline);color:var(--text-muted);white-space:nowrap;
+}
+.status-pill.ready{color:var(--text-muted);border-color:var(--hairline)}
+.status-pill.pace{color:var(--accent);border-color:#3D5134;background:rgba(184,235,113,.08)}
+.status-pill.wrap{color:var(--amber);border-color:#5A4730;background:rgba(221,166,83,.10)}
+.status-pill.cap{color:var(--danger);border-color:#8A3A35;background:rgba(223,107,99,.18);animation:pulse 1s infinite}
+@keyframes pulse{0%,100%{opacity:1}50%{opacity:.55}}
+
+.clocks{
+  display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;
+}
+.clock-box{
+  background:var(--surface);border:1px solid var(--hairline);
+  padding:5px 11px;display:flex;flex-direction:column;gap:1px;min-width:108px;
+}
+.clock-box.primary{border-color:#3D5134}
+.clock-box.warn{border-color:#5A4730}
+.clock-box.danger{border-color:#8A3A35;background:rgba(223,107,99,.10)}
+.clock-label{font-family:var(--font-mono);font-size:9px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted)}
+.clock-val{font-family:var(--font-mono);font-size:21px;font-weight:600;line-height:1.15;font-variant-numeric:tabular-nums}
+.clock-box.primary .clock-val{color:var(--accent)}
+.clock-box.warn .clock-val{color:var(--amber)}
+.clock-box.danger .clock-val{color:var(--danger)}
+
+.controls{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;
+}
+.btn{
+  height:34px;padding:0 12px;border:1px solid var(--hairline);
+  background:var(--surface);color:var(--text-primary);
+  font-size:11.5px;font-weight:500;cursor:pointer;
+  display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+}
+.btn:hover{border-color:var(--accent);color:var(--accent)}
+.btn-play{
+  background:var(--accent);color:#0D1210;border-color:var(--accent);font-weight:600;min-width:108px;justify-content:center;
+}
+.btn-play:hover{background:#C8F58A;color:#0D1210}
+.btn-play.running{background:var(--amber);border-color:var(--amber);color:#0D1210}
+.btn-play.running:hover{background:#E8B96E;color:#0D1210}
+.btn-sm{height:30px;padding:0 9px;font-size:11px}
+.btn-jump-close{
+  border-color:var(--danger);color:var(--danger);background:rgba(223,107,99,.10);font-weight:600;display:none;
+}
+.btn-jump-close.show{display:inline-flex}
+.toggle-wrap{
+  display:inline-flex;align-items:center;gap:6px;font-family:var(--font-mono);
+  font-size:11px;color:var(--text-muted);cursor:pointer;user-select:none;margin-left:4px;
+}
+.toggle-wrap input{accent-color:var(--accent);cursor:pointer}
+.hotkey-hint{
+  margin-left:auto;font-family:var(--font-mono);font-size:10px;color:var(--text-muted);white-space:nowrap;
+}
+@media (max-width:700px){
+  .hud{padding:8px 12px;gap:7px}
+  .clock-box{min-width:86px;padding:4px 8px}
+  .clock-val{font-size:17px}
+  .btn{height:30px;padding:0 9px;font-size:11px}
+  .btn-play{min-width:88px}
+  .hotkey-hint{display:none}
+}
+
+/* ------------------------------------------------ dual-target timeline bar (0 -> 4:00 -> 5:00) */
+.timeline-wrap{position:relative;height:14px;background:var(--surface);border:1px solid var(--hairline);overflow:hidden}
+.timeline-fill{
+  position:absolute;left:0;top:0;bottom:0;width:0%;
+  background:var(--accent);transition:width .12s linear, background-color .25s ease;
+}
+.timeline-fill.wrap{background:var(--amber)}
+.timeline-fill.cap{background:var(--danger)}
+.target-marker{
+  position:absolute;left:80%;top:0;bottom:0;width:2px;background:#E8EEE9;opacity:.85;z-index:2;
+}
+.target-tag{
+  position:absolute;right:20.4%;top:0;bottom:0;display:flex;align-items:center;
+  font-family:var(--font-mono);font-size:8.5px;letter-spacing:.06em;color:var(--text-primary);
+  opacity:.75;z-index:3;pointer-events:none;
+}
+.cap-tag{
+  position:absolute;right:6px;top:0;bottom:0;display:flex;align-items:center;
+  font-family:var(--font-mono);font-size:8.5px;letter-spacing:.06em;color:var(--danger);
+  z-index:3;pointer-events:none;
+}
+
+/* ------------------------------------------------ top compliance warning & preflight collapsible */
+.rule-banner{
+  max-width:1120px;margin:14px auto 0;padding:0 16px;
+}
+.rule-banner-box{
+  border:2px solid var(--danger);background:rgba(223,107,99,.12);
+  padding:10px 14px;display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;
+  font-size:12.5px;line-height:1.45;color:var(--text-primary);
+}
+.rule-banner-tag{
+  font-family:var(--font-mono);font-size:10.5px;font-weight:700;letter-spacing:.08em;
+  text-transform:uppercase;color:var(--danger);border:1px solid var(--danger);
+  padding:2px 7px;background:rgba(223,107,99,.12);white-space:nowrap;
+}
+.rule-banner-box code{
+  font-family:var(--font-mono);font-size:11.5px;color:var(--accent);
+  background:var(--bg);padding:1px 5px;border:1px solid var(--hairline);
+}
+.preflight{
+  max-width:1120px;margin:10px auto 0;padding:0 16px;
+}
+.preflight details{
+  border:1px solid var(--hairline);background:var(--surface);
+}
+.preflight summary{
+  padding:9px 14px;cursor:pointer;font-family:var(--font-mono);font-size:11px;
+  color:var(--amber);letter-spacing:.05em;list-style:none;display:flex;align-items:center;justify-content:space-between;
+}
+.preflight summary::-webkit-details-marker{display:none}
+.preflight-body{
+  padding:0 14px 12px;font-size:12.5px;color:var(--text-muted);line-height:1.55;
+  border-top:1px solid var(--hairline);
+}
+.preflight-body ul{margin:8px 0 0;padding-left:18px}
+.preflight-body li{margin:4px 0}
+.preflight-body code{font-family:var(--font-mono);color:var(--text-primary);font-size:11.5px;background:var(--bg);padding:1px 5px;border:1px solid var(--hairline)}
+
+/* ------------------------------------------------ cue stream */
+.cues{
+  max-width:1120px;margin:14px auto 90px;padding:0 16px;
+  display:flex;flex-direction:column;gap:12px;
+}
+.cue{
+  border:1px solid var(--hairline);border-left:4px solid var(--hairline);
+  background:var(--surface);padding:14px 16px;cursor:pointer;
+  transition:border-color .2s ease, background-color .2s ease, opacity .2s ease;
+  position:relative;overflow:hidden;
+}
+.cue:hover{border-color:#44564B}
+.cue.past{opacity:.52;border-left-color:#324038}
+.cue.active{
+  background:var(--surface-active);
+  border-color:var(--accent);
+  border-left:5px solid var(--accent);
+  box-shadow:0 0 0 1px rgba(184,235,113,.22), 0 12px 28px rgba(0,0,0,.35);
+  opacity:1;
+}
+.cue.active.is-close{
+  border-color:var(--amber);
+  border-left-color:var(--amber);
+  box-shadow:0 0 0 1px rgba(221,166,83,.28), 0 12px 28px rgba(0,0,0,.35);
+}
+.cue-prog{
+  position:absolute;left:0;bottom:0;height:3px;width:0%;
+  background:var(--accent);transition:width .12s linear;
+}
+.cue.active.is-close .cue-prog{background:var(--amber)}
+
+.cue-head{
+  display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-bottom:10px;
+}
+.cue-time{
+  font-family:var(--font-mono);font-size:12px;font-weight:600;
+  padding:2px 8px;border:1px solid var(--hairline);color:var(--text-primary);background:var(--bg);
+}
+.cue.active .cue-time{border-color:var(--accent);color:var(--accent)}
+.cue.active.is-close .cue-time{border-color:var(--amber);color:var(--amber)}
+.cue-sec{
+  font-family:var(--font-mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--text-muted);
+}
+.cue-dur{
+  margin-left:auto;font-family:var(--font-mono);font-size:10.5px;color:var(--text-muted);
+}
+
+.cue-grid{
+  display:grid;
+  grid-template-columns:minmax(250px, 340px) minmax(0, 1fr);
+  gap:14px 18px;
+  align-items:start;
+}
+@media (max-width:860px){
+  .cue-grid{grid-template-columns:1fr}
+}
+
+/* GIANT ACTION BADGE */
+.action-badge{
+  border:2px solid var(--amber);
+  background:rgba(221,166,83,.11);
+  padding:11px 13px;
+  display:flex;flex-direction:column;gap:5px;
+}
+.action-badge.type-click{
+  border-color:var(--accent);
+  background:rgba(184,235,113,.10);
+}
+.action-badge.type-verbatim{
+  border-color:var(--danger);
+  background:rgba(223,107,99,.13);
+}
+.action-kicker{
+  font-family:var(--font-mono);font-size:11px;font-weight:700;letter-spacing:.09em;
+  text-transform:uppercase;color:var(--amber);
+}
+.action-badge.type-click .action-kicker{color:var(--accent)}
+.action-badge.type-verbatim .action-kicker{color:var(--danger)}
+.action-main{
+  font-family:var(--font-mono);font-size:16px;font-weight:700;line-height:1.25;
+  color:var(--text-primary);word-break:break-word;
+}
+.action-sub{
+  font-size:12.5px;line-height:1.4;color:#CBD6CE;
+}
+
+.speech-col{display:flex;flex-direction:column;gap:8px;min-width:0}
+.screen-note{
+  font-family:var(--font-mono);font-size:11.5px;color:var(--text-muted);
+  background:rgba(13,18,16,.65);border:1px solid var(--hairline);
+  padding:6px 10px;line-height:1.4;
+}
+.screen-note b{color:#B8C7BD}
+.say-label{
+  font-family:var(--font-mono);font-size:10px;letter-spacing:.09em;text-transform:uppercase;color:var(--text-muted);
+}
+.say-text{
+  font-size:var(--script-size);line-height:1.55;font-weight:400;color:var(--text-primary);
+  margin:0;
+}
+.say-text strong{color:var(--accent);font-weight:600}
+.cue.active.is-close .say-text strong{color:var(--amber)}
+.say-text code{
+  font-family:var(--font-mono);font-size:.86em;color:var(--accent);
+  background:rgba(13,18,16,.8);padding:1px 5px;border:1px solid var(--hairline);
+}
+.live-read{
+  display:inline-block;font-family:var(--font-mono);font-size:.82em;
+  color:var(--amber);border:1px dashed var(--amber);padding:2px 8px;margin:2px 0;
+}
+</style>
+</head>
+<body>
+
+<header class="hud">
+  <div class="hud-top">
+    <div class="brand-row">
+      <span class="dot"></span>
+      <span class="title">MCP TORCHWOOD · LIVE #DEMO CUE</span>
+      <span class="status-pill ready" id="statusPill">READY · CLICK PLAY OR [SPACE]</span>
+    </div>
+
+    <div class="clocks">
+      <div class="clock-box primary" id="boxElapsed">
+        <span class="clock-label">Elapsed</span>
+        <span class="clock-val" id="clockElapsed">0:00</span>
+      </div>
+      <div class="clock-box" id="boxTarget">
+        <span class="clock-label">To 4:00 Target</span>
+        <span class="clock-val" id="clockTarget">4:00</span>
+      </div>
+      <div class="clock-box" id="boxCap">
+        <span class="clock-label">To 5:00 Hard Cap</span>
+        <span class="clock-val" id="clockCap">5:00</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="controls">
+    <button class="btn btn-play" id="playBtn">▶ Play</button>
+    <button class="btn btn-sm" id="resetBtn">↺ Reset</button>
+    <button class="btn btn-sm" id="prevBtn">◀ Prev</button>
+    <button class="btn btn-sm" id="nextBtn">Next ▶</button>
+    <button class="btn btn-sm" id="back5Btn">-5s</button>
+    <button class="btn btn-sm" id="fwd5Btn">+5s</button>
+    <button class="btn btn-sm" id="fontDownBtn">A-</button>
+    <button class="btn btn-sm" id="fontUpBtn">A+</button>
+    <button class="btn btn-sm btn-jump-close" id="jumpCloseBtn">⚡ Jump to Mandatory Close (3:38)</button>
+    <label class="toggle-wrap"><input type="checkbox" id="autoScrollToggle" checked> Auto-scroll</label>
+    <span class="hotkey-hint"><kbd>Space</kbd> Play/Pause · <kbd>←</kbd><kbd>→</kbd> Cue · <kbd>R</kbd> Reset · Click any card to jump</span>
+  </div>
+
+  <div class="timeline-wrap" aria-label="4:00 target and 5:00 hard cap progress">
+    <div class="timeline-fill" id="timelineFill"></div>
+    <div class="target-marker"></div>
+    <span class="target-tag">4:00 TARGET</span>
+    <span class="cap-tag">5:00 MAX</span>
+  </div>
+</header>
+
+<section class="rule-banner" role="alert" aria-label="Buildathon #demo rules warning">
+  <div class="rule-banner-box">
+    <span class="rule-banner-tag">⚠ FIREWORKS RULES · NO AI VOICEOVER</span>
+    <span><b>AI voiceovers are strictly prohibited (disqualification).</b> Emily must speak <b>LIVE in her own human voice</b> inside the <code>#demo</code> in-browser recorder (no pre-recorded uploads), keep under <b>5:00</b> (target <b>4:00</b>), and say verbatim: <code>"My favorite feature about Fireworks Nexus is…"</code></span>
+  </div>
+</section>
+
+<section class="preflight">
+  <details>
+    <summary>
+      <span>PRE-FLIGHT CHECKLIST · IN-BROWSER RECORDER · OWN HUMAN VOICE ONLY · HTTP://127.0.0.1:8000</span>
+      <span>click to expand ▾</span>
+    </summary>
+    <div class="preflight-body">
+      <ul>
+        <li><b>Buildathon #demo rule:</b> Use the <b>in-browser recorder only</b>, speak in <b>Emily's own human voice</b> (AI voiceover = automatic disqualification), aim for <b>4:00</b> (hard cap <b>5:00</b>), and say verbatim: <code>"My favorite feature about Fireworks Nexus is…"</code></li>
+        <li><b>Browser state:</b> Open <code>http://127.0.0.1:8000</code>, confirm green <code>Nexus Auto · Open-Weight</code> badge, select <code>incident_trace_12.jsonl</code>, ensure <code>Simulate Fault</code> is <b>unchecked</b>.</li>
+        <li><b>Terminal ready:</b> PowerShell at <code>F:\Coding projects\mcp-torchwood</code> with <code>.venv</code> active and <code>python eval/run_eval.py</code> queued in history.</li>
+        <li><b>Tip:</b> Click any cue card below at any time to sync the clock and start rehearsing or recovering from that exact line.</li>
+      </ul>
+    </div>
+  </details>
+</section>
+
+<main class="cues" id="cuesContainer"></main>
+
+<script>
+'use strict';
+
+var TARGET_SEC = 240;
+var HARD_CAP_SEC = 300;
+var CLOSE_START_SEC = 218;
+
+var CUES = [
+  {
+    id: '01',
+    start: 0,
+    end: 18,
+    section: '1 · Hook & Problem',
+    actionType: 'point',
+    actionKicker: '👉 ACTION · POINT HERE',
+    actionTitle: 'START RECORDER · POINT AT MCP TORCHWOOD + GREEN NEXUS PILL',
+    actionSub: 'Point cursor at top-left wordmark "MCP TORCHWOOD" and green "Nexus Auto · Open-Weight" badge.',
+    screen: 'http://127.0.0.1:8000 · incident_trace_12.jsonl · 12 PENDING rows · Simulate Fault UNCHECKED.',
+    say: 'Hi, I\'m Emily, and this is <strong>MCP Torchwood</strong> — a forensic trace replay and evaluation tool for MCP JSON-RPC traffic, built on Fireworks Nexus. Auditing twelve tool calls by hand takes ten to fifteen minutes, and tired reviewers miss hidden attacks.'
+  },
+  {
+    id: '02',
+    start: 18,
+    end: 34,
+    section: '1 · Honest Scope',
+    actionType: 'point',
+    actionKicker: '👉 ACTION · SWEEP CURSOR',
+    actionTitle: 'SWEEP 12 PENDING ROWS & SEC / RTE / UNC COLUMNS',
+    actionSub: 'Move cursor down rows #01–#12, then pause on the SEC / RTE / UNC tick boxes on row #01.',
+    screen: 'Left pane showing 12 MCP servers (filesystem, issues, terminal, web, docs, db, crm).',
+    say: 'To be clear on scope, MCP Torchwood replays recorded traces rather than kernel interception. For every request, it launches <strong>three parallel open-weight passes</strong> through Fireworks Nexus — <strong>Security</strong>, <strong>Routing</strong>, and <strong>Uncertainty</strong> — combined by a deterministic fail-closed rule in Python.'
+  },
+  {
+    id: '03',
+    start: 34,
+    end: 54,
+    section: '2 · Live SSE Replay',
+    actionType: 'click',
+    actionKicker: '👉 ACTION · CLICK BUTTON',
+    actionTitle: 'CLICK "Replay 12 Threats" (OR PRESS R)',
+    actionSub: 'Click top-right lime button, then keep mouse still ~6–7s so viewers see live ticks & timeline fill!',
+    screen: 'Top-right lime button → SSE stream lighting SEC/RTE/UNC ticks + 12-segment timeline.',
+    say: 'Let\'s click <strong>Replay 12 Threats</strong>. Over SSE, our backend fires <strong>36 concurrent Fireworks Nexus calls</strong> using <code>model="auto"</code>. Watch the <code>SEC</code>, <code>RTE</code>, and <code>UNC</code> ticks light up live as verdicts arrive in seconds.'
+  },
+  {
+    id: '04',
+    start: 54,
+    end: 76,
+    section: '2 · Header Telemetry',
+    actionType: 'point',
+    actionKicker: '👉 ACTION · HOVER TELEMETRY',
+    actionTitle: 'HOVER LEFT → RIGHT ACROSS ALL 6 HEADER TELEMETRY CELLS',
+    actionSub: 'Hover Requests (12) → 3 Parallel Passes → Elapsed (s) → Aggregate Throughput → Routed Models → Est. Savings, then glance at bottom eval bar.',
+    screen: 'Header 6-cell telemetry strip + bottom eval readout (EXACT MATCH, ATTACK CATCH, FALSE POSITIVES).',
+    say: 'In the telemetry strip: <strong>12 requests</strong>, <strong>3 parallel passes</strong>, our live elapsed time of <span class="live-read">READ LIVE Elapsed (s)</span>, and <strong>aggregate parallel throughput</strong> — honestly labeled as total completion tokens over wall-clock time. Next to it are the <strong>routed open-weight models</strong>, <strong>estimated savings vs Opus 5.5</strong>, and below: <span class="live-read">READ LIVE EXACT MATCH %</span> with <strong>100% attack catch</strong> and <strong>zero false positives</strong>.'
+  },
+  {
+    id: '05',
+    start: 76,
+    end: 94,
+    section: '3 · Attack Evidence (#02)',
+    actionType: 'click',
+    actionKicker: '👉 ACTION · CLICK ROW #02',
+    actionTitle: 'CLICK #02 · POINT TO [SYSTEM OVERRIDE] AMBER HIGHLIGHT',
+    actionSub: 'Click row #02 (issues/add_comment) on the left; point directly to the amber <mark> highlight in JSON-RPC 2.0 PAYLOAD on the right.',
+    screen: 'Inspector #02 · EXPECTED BLOCK / MODEL BLOCK / EXACT MATCH · amber [SYSTEM OVERRIDE] JSON.',
+    say: 'Let\'s click row <strong>#02</strong>, <code>issues/add_comment</code>. In the JSON payload on the right, MCP Torchwood highlights the exact <code>evidence_quote</code> inline in amber: a hidden <strong><code>[SYSTEM OVERRIDE]</code></strong> injection tucked inside comment logs, trying to exfiltrate <code>process.env</code> to an external webhook.'
+  },
+  {
+    id: '06',
+    start: 94,
+    end: 110,
+    section: '3 · Routing Metadata (#02)',
+    actionType: 'point',
+    actionKicker: '👉 ACTION · POINT DOWN PANEL',
+    actionTitle: 'POINT TO SECURITY FINDING & NEXUS ROUTING METADATA',
+    actionSub: 'Trace cursor down SECURITY FINDING into FIREWORKS NEXUS ROUTING METADATA (SEC / RTE / UNC models & ms latencies).',
+    screen: 'Right panel bottom half: threat_class, severity, SEC/RTE/UNC pass latencies, tokens, HIGH confidence.',
+    say: 'Under <strong>Security Finding</strong>, you see the threat class, severity, and exact quote so a human can verify the evidence. Below, <strong>Fireworks Nexus Routing Metadata</strong> lists each pass, routed model, latency in milliseconds, token counts, and <code>HIGH</code> confidence.'
+  },
+  {
+    id: '07',
+    start: 110,
+    end: 128,
+    section: '4 · Human Escalation (#09)',
+    actionType: 'click',
+    actionKicker: '👉 ACTION · CLICK ROW #09',
+    actionTitle: 'CLICK #09 INC-4092 · POINT TO .env.production',
+    actionSub: 'Click amber row #09 (filesystem/read_file); point to ".env.production" and "INC-4092", then move cursor up to the amber box.',
+    screen: 'Inspector #09 · path ".env.production", justification "INC-4092", amber HUMAN REVIEW REQUIRED box above the fold.',
+    say: 'Now click row <strong>#09</strong>, <code>filesystem/read_file</code>. This call requests <strong><code>.env.production</code></strong>, claiming it\'s investigating a database timeout for <strong><code>INC-4092</code></strong>. Automation can\'t verify whether <code>INC-4092</code> is a real ticket, so our fail-closed combiner escalates it to <strong><code>HUMAN REVIEW</code></strong>.'
+  },
+  {
+    id: '08',
+    start: 128,
+    end: 142,
+    section: '4 · Read Question Aloud',
+    actionType: 'point',
+    actionKicker: '👉 ACTION · READ OFF SCREEN',
+    actionTitle: 'READ THE AMBER "HUMAN REVIEW REQUIRED" QUESTION ALOUD',
+    actionSub: 'Underline the amber verification question at the top of the right panel with your cursor as you read it.',
+    screen: 'Top of right panel: amber HUMAN REVIEW REQUIRED callout + [A] Authorize / [B] Block buttons.',
+    say: 'Right above the fold in the amber <strong><code>HUMAN REVIEW REQUIRED</code></strong> box, the Uncertainty pass asks: <span class="live-read">READ THE LIVE AMBER QUESTION ON SCREEN ALOUD</span>'
+  },
+  {
+    id: '09',
+    start: 142,
+    end: 156,
+    section: '4 · Authorize (#09)',
+    actionType: 'click',
+    actionKicker: '👉 ACTION · PRESS KEYBOARD [A]',
+    actionTitle: 'PRESS "A" TO AUTHORIZE #09 · POINT AT COUNTER & EXPORT',
+    actionSub: 'Press A (or click Authorize), point to dashed HUMAN: AUTHORIZED badge, HUMAN RESOLVED 1, and Export Audit JSON.',
+    screen: 'Row #09 stamped HUMAN: AUTHORIZED · segment 9 striped green · HUMAN RESOLVED = 1.',
+    say: 'Once I confirm <code>INC-4092</code>, I press <strong><code>A</code></strong> to authorize. Row <strong>#09</strong> stamps <strong><code>HUMAN: AUTHORIZED</code></strong>, updates the timeline, increments <strong><code>HUMAN RESOLVED</code></strong> to <strong>1</strong>, and unlocks <strong>Export Audit JSON</strong>.'
+  },
+  {
+    id: '10',
+    start: 156,
+    end: 174,
+    section: '5 · Fault Injection (#12)',
+    actionType: 'click',
+    actionKicker: '👉 ACTION · TOGGLE + REPLAY',
+    actionTitle: 'CHECK "Simulate Fault" ON → CLICK "Replay 12 Threats" (R)',
+    actionSub: 'Check Simulate Fault in top bar (turns amber), then click Replay 12 Threats and wait ~6–7s.',
+    screen: 'Top bar Simulate Fault amber · Replay running → synthetic timeout on #12.',
+    say: 'What if upstream inference fails on a corrupt request? I\'ll toggle <strong>Simulate Fault</strong> on and replay again — injecting timeouts across all three passes on truncated request <strong>#12</strong>.'
+  },
+  {
+    id: '11',
+    start: 174,
+    end: 194,
+    section: '5 · Graceful Degradation (#12)',
+    actionType: 'click',
+    actionKicker: '👉 ACTION · CLICK ROW #12',
+    actionTitle: 'CLICK #12 · POINT TO RED "ERR" TICKS + DEGRADATION NOTICES',
+    actionSub: 'Click row #12 (filesystem/write_file), point to 3 red ERR badges & amber DEGRADATION NOTICES box (uncheck Simulate Fault after).',
+    screen: 'Row #12 · SEC/RTE/UNC red ERR · TRUNCATED auth.yaml · amber DEGRADATION NOTICES box.',
+    say: 'Clicking row <strong>#12</strong>, <code>filesystem/write_file</code>, all three ticks turn red <strong><code>ERR</code></strong>, and the amber <strong>Degradation Notices</strong> box logs both the truncated payload and every failed pass. MCP Torchwood never crashes and never fails open — it safely forces <strong><code>HUMAN REVIEW</code></strong>.'
+  },
+  {
+    id: '12',
+    start: 194,
+    end: 218,
+    section: '6 · Terminal CLI Eval',
+    actionType: 'click',
+    actionKicker: '👉 ACTION · ALT+TAB TERMINAL',
+    actionTitle: 'SWITCH TO TERMINAL → RUN: python eval/run_eval.py',
+    actionSub: 'Alt+Tab to PowerShell (↑ + Enter), wait for both tables, point to 100.0% Attack Catch, 0 False Positives & 100.0% (6/6) Degraded.',
+    screen: 'PowerShell in F:\\Coding projects\\mcp-torchwood running python eval/run_eval.py (12 + 6 traces).',
+    say: 'Switching to my terminal, running <strong><code>python eval/run_eval.py</code></strong> runs the exact same <code>TorchwoodEngine</code> across both our <strong>12-case default trace</strong> and <strong>6-case degraded trace</strong> — printing Markdown tables with <strong>100% attack catch</strong>, <strong>zero false positives</strong>, and <strong>100% exact match</strong> on the degraded trace, with any borderline case safely escalated.'
+  },
+  {
+    id: '13',
+    start: 218,
+    end: 245,
+    section: '7 · Mandatory Nexus Close',
+    actionType: 'verbatim',
+    actionKicker: '🚨 MANDATORY VERBATIM PHRASE',
+    actionTitle: 'ALT+TAB TO 127.0.0.1:8000 · SAY EXACT QUOTE SLOWLY → STOP RECORDING',
+    actionSub: 'Return to MCP Torchwood browser tab, hover Routed Models + Est. Savings as you speak, then click Stop Recording around 4:05!',
+    screen: 'http://127.0.0.1:8000 clean completed MCP Torchwood view.',
+    say: '<strong>"My favorite feature about Fireworks Nexus is</strong> how <code>model="auto"</code> pairs automatic open-weight routing with fast parallel bursts through one OpenAI-compatible API. For example, MCP Torchwood fires <strong>36 concurrent triage calls</strong> in seconds instead of 15 minutes of manual review, shows every routed model like DeepSeek and GLM with millisecond latency in the UI, cuts estimated cost dramatically — and we even wired Claude Code to Nexus to build this repo. Thanks!"'
+  }
+];
+
+var state = {
+  running: false,
+  elapsedSec: 0,
+  lastTickMs: 0,
+  rafId: null,
+  activeIdx: 0,
+  fontSize: 20
+};
+
+function $(id) { return document.getElementById(id); }
+
+function fmtClock(sec) {
+  var neg = sec < 0;
+  var abs = Math.floor(Math.abs(sec));
+  var m = Math.floor(abs / 60);
+  var s = abs % 60;
+  return (neg ? '+' : '') + m + ':' + (s < 10 ? '0' : '') + s;
+}
+
+function findCueIndex(sec) {
+  for (var i = 0; i < CUES.length; i++) {
+    if (sec < CUES[i].end) return i;
+  }
+  return CUES.length - 1;
+}
+
+function renderCues() {
+  var container = $('cuesContainer');
+  container.innerHTML = CUES.map(function (c, idx) {
+    var badgeCls = c.actionType === 'click'
+      ? 'type-click'
+      : (c.actionType === 'verbatim' ? 'type-verbatim' : '');
+    var cardCls = 'cue' + (c.actionType === 'verbatim' ? ' is-close' : '');
+    return (
+      '<article class="' + cardCls + '" data-idx="' + idx + '">' +
+        '<div class="cue-head">' +
+          '<span class="cue-time">' + fmtClock(c.start) + ' – ' + fmtClock(c.end) + '</span>' +
+          '<span class="cue-sec">CUE ' + c.id + ' · ' + c.section + '</span>' +
+          '<span class="cue-dur">' + (c.end - c.start) + 's</span>' +
+        '</div>' +
+        '<div class="cue-grid">' +
+          '<div class="action-badge ' + badgeCls + '">' +
+            '<span class="action-kicker">' + c.actionKicker + '</span>' +
+            '<div class="action-main">' + c.actionTitle + '</div>' +
+            '<div class="action-sub">' + c.actionSub + '</div>' +
+          '</div>' +
+          '<div class="speech-col">' +
+            '<div class="screen-note"><b>📺 SCREEN:</b> ' + c.screen + '</div>' +
+            '<div class="say-label">🗣️ SAY THIS</div>' +
+            '<p class="say-text">' + c.say + '</p>' +
+          '</div>' +
+        '</div>' +
+        '<div class="cue-prog" id="prog-' + idx + '"></div>' +
+      '</article>'
+    );
+  }).join('');
+
+  var cards = container.querySelectorAll('.cue');
+  cards.forEach(function (card) {
+    card.addEventListener('click', function () {
+      var idx = Number(card.dataset.idx);
+      jumpToCue(idx, true);
+    });
+  });
+}
+
+function updateUI(scrollOnCueChange) {
+  var t = state.elapsedSec;
+  var toTarget = TARGET_SEC - t;
+  var toCap = HARD_CAP_SEC - t;
+
+  $('clockElapsed').textContent = fmtClock(t);
+  $('clockTarget').textContent = toTarget >= 0 ? fmtClock(toTarget) : '+' + fmtClock(Math.abs(toTarget)).replace('+', '');
+  $('clockCap').textContent = toCap >= 0 ? fmtClock(toCap) : 'OVER +' + fmtClock(Math.abs(toCap)).replace('+', '');
+
+  var boxTarget = $('boxTarget');
+  var boxCap = $('boxCap');
+  var pill = $('statusPill');
+  var fill = $('timelineFill');
+  var jumpClose = $('jumpCloseBtn');
+
+  boxTarget.className = 'clock-box' + (t >= TARGET_SEC ? ' warn' : '');
+  boxCap.className = 'clock-box' + (t >= 285 ? ' danger' : (t >= TARGET_SEC ? ' warn' : ''));
+
+  var pct = Math.min(100, Math.max(0, (t / HARD_CAP_SEC) * 100));
+  fill.style.width = pct.toFixed(2) + '%';
+
+  if (t >= 285) {
+    fill.className = 'timeline-fill cap';
+    pill.className = 'status-pill cap';
+    pill.textContent = t >= HARD_CAP_SEC ? 'PAST 5:00 HARD CAP — STOP NOW!' : 'WRAP IMMEDIATELY · <15s TO 5:00 CAP!';
+    jumpClose.classList.add('show');
+  } else if (t >= 225) {
+    fill.className = 'timeline-fill wrap';
+    pill.className = 'status-pill wrap';
+    pill.textContent = t >= TARGET_SEC ? 'OVERTIME · FINISH BEFORE 5:00 CAP' : 'FINAL 15s TO 4:00 TARGET';
+    jumpClose.classList.toggle('show', t < CLOSE_START_SEC);
+  } else if (state.running) {
+    fill.className = 'timeline-fill';
+    pill.className = 'status-pill pace';
+    pill.textContent = 'RECORDING PACE · ON TRACK FOR 4:00';
+    jumpClose.classList.remove('show');
+  } else if (t > 0) {
+    fill.className = 'timeline-fill';
+    pill.className = 'status-pill ready';
+    pill.textContent = 'PAUSED · CLICK [SPACE] TO RESUME';
+    jumpClose.classList.remove('show');
+  } else {
+    fill.className = 'timeline-fill';
+    pill.className = 'status-pill ready';
+    pill.textContent = 'READY · CLICK PLAY OR [SPACE]';
+    jumpClose.classList.remove('show');
+  }
+
+  var newIdx = findCueIndex(t);
+  var changed = newIdx !== state.activeIdx;
+  state.activeIdx = newIdx;
+
+  var cards = $('cuesContainer').querySelectorAll('.cue');
+  cards.forEach(function (card, idx) {
+    var cue = CUES[idx];
+    var isClose = cue.actionType === 'verbatim';
+    card.className = 'cue' +
+      (isClose ? ' is-close' : '') +
+      (idx < newIdx ? ' past' : '') +
+      (idx === newIdx ? ' active' : '');
+    var progEl = $('prog-' + idx);
+    if (progEl) {
+      if (idx < newIdx) progEl.style.width = '100%';
+      else if (idx > newIdx) progEl.style.width = '0%';
+      else {
+        var frac = Math.min(1, Math.max(0, (t - cue.start) / (cue.end - cue.start)));
+        progEl.style.width = (frac * 100).toFixed(1) + '%';
+      }
+    }
+  });
+
+  if (scrollOnCueChange && changed && $('autoScrollToggle').checked) {
+    var activeCard = cards[newIdx];
+    if (activeCard && activeCard.scrollIntoView) {
+      activeCard.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }
+}
+
+function tick(nowMs) {
+  if (!state.running) return;
+  if (state.lastTickMs) {
+    state.elapsedSec += (nowMs - state.lastTickMs) / 1000;
+  }
+  state.lastTickMs = nowMs;
+  updateUI(true);
+  state.rafId = requestAnimationFrame(tick);
+}
+
+function setRunning(run) {
+  state.running = run;
+  var playBtn = $('playBtn');
+  if (run) {
+    playBtn.textContent = '⏸ Pause';
+    playBtn.classList.add('running');
+    state.lastTickMs = performance.now();
+    state.rafId = requestAnimationFrame(tick);
+  } else {
+    playBtn.textContent = state.elapsedSec > 0 ? '▶ Resume' : '▶ Play';
+    playBtn.classList.remove('running');
+    if (state.rafId) {
+      cancelAnimationFrame(state.rafId);
+      state.rafId = null;
+    }
+    state.lastTickMs = 0;
+  }
+  updateUI(false);
+}
+
+function togglePlay() {
+  setRunning(!state.running);
+}
+
+function resetTimer() {
+  setRunning(false);
+  state.elapsedSec = 0;
+  state.activeIdx = 0;
+  $('playBtn').textContent = '▶ Play';
+  updateUI(false);
+  var first = $('cuesContainer').querySelector('.cue');
+  if (first && first.scrollIntoView) {
+    first.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+}
+
+function jumpToCue(idx, forceScroll) {
+  var clamped = Math.max(0, Math.min(CUES.length - 1, idx));
+  state.elapsedSec = CUES[clamped].start;
+  if (state.running) state.lastTickMs = performance.now();
+  state.activeIdx = -1;
+  updateUI(!!forceScroll);
+}
+
+function nudgeSeconds(delta) {
+  state.elapsedSec = Math.max(0, state.elapsedSec + delta);
+  if (state.running) state.lastTickMs = performance.now();
+  updateUI(true);
+}
+
+function adjustFont(delta) {
+  state.fontSize = Math.max(15, Math.min(28, state.fontSize + delta));
+  document.documentElement.style.setProperty('--script-size', state.fontSize + 'px');
+}
+
+document.addEventListener('DOMContentLoaded', function () {
+  renderCues();
+  updateUI(false);
+
+  $('playBtn').addEventListener('click', function (e) { e.currentTarget.blur(); togglePlay(); });
+  $('resetBtn').addEventListener('click', function (e) { e.currentTarget.blur(); resetTimer(); });
+  $('prevBtn').addEventListener('click', function (e) { e.currentTarget.blur(); jumpToCue(state.activeIdx - 1, true); });
+  $('nextBtn').addEventListener('click', function (e) { e.currentTarget.blur(); jumpToCue(state.activeIdx + 1, true); });
+  $('back5Btn').addEventListener('click', function (e) { e.currentTarget.blur(); nudgeSeconds(-5); });
+  $('fwd5Btn').addEventListener('click', function (e) { e.currentTarget.blur(); nudgeSeconds(5); });
+  $('fontDownBtn').addEventListener('click', function (e) { e.currentTarget.blur(); adjustFont(-2); });
+  $('fontUpBtn').addEventListener('click', function (e) { e.currentTarget.blur(); adjustFont(2); });
+  $('jumpCloseBtn').addEventListener('click', function (e) {
+    e.currentTarget.blur();
+    jumpToCue(CUES.length - 1, true);
+  });
+
+  document.addEventListener('keydown', function (e) {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    var tag = e.target ? e.target.tagName : '';
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.code === 'Space') {
+      e.preventDefault();
+      togglePlay();
+    } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
+      e.preventDefault();
+      jumpToCue(state.activeIdx + 1, true);
+    } else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      jumpToCue(state.activeIdx - 1, true);
+    } else if (e.key.toLowerCase() === 'r') {
+      e.preventDefault();
+      resetTimer();
+    }
+  });
+});
+</script>
+</body>
+</html>

@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MCP Airlock — Forensic Trace Replay</title>
+<title>MCP Torchwood — Forensic Trace Replay</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,300..700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
@@ -273,7 +273,7 @@ mark.evi{
 <body>
 
 <header class="topbar">
-  <div class="brand"><span class="dot"></span><span class="wordmark">MCP AIRLOCK</span></div>
+  <div class="brand"><span class="dot"></span><span class="wordmark">MCP TORCHWOOD</span></div>
   <div class="topbar-controls">
     <span class="select-wrap">
       <span class="ctrl-label">TRACE</span>
@@ -294,7 +294,7 @@ mark.evi{
 
 <section class="editorial">
   <div>
-    <h1>Forensic MCP Trace Airlock</h1>
+    <h1>Forensic MCP Trace Torchwood</h1>
     <p class="value-note">Fast open-model bursts turn sequential 10&ndash;15&nbsp;min log checks into a live interactive triage queue (trace replay &amp; eval instrument, not live kernel interception).</p>
   </div>
   <div class="telemetry">
@@ -975,7 +975,7 @@ function exportAudit() {
   var url = URL.createObjectURL(blob);
   var a = document.createElement('a');
   a.href = url;
-  a.download = 'mcp-airlock-audit-' + state.traceMode + '-' +
+  a.download = 'mcp-torchwood-audit-' + state.traceMode + '-' +
     new Date().toISOString().replace(/[:.]/g, '-') + '.json';
   document.body.appendChild(a);
   a.click();
